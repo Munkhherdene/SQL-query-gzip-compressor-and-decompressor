@@ -1,0 +1,182 @@
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
+<style>
+:root {
+  --purple: #7F77DD; --purple-bg: #EEEDFE; --purple-text: #3C3489;
+  --teal: #1D9E75; --teal-bg: #E1F5EE; --teal-text: #085041;
+  --coral: #D85A30; --coral-bg: #FAECE7; --coral-text: #712B13;
+}
+.dev-shell { background: #0f1117; border-radius: 16px; overflow: hidden; border: 1px solid #2a2d3a; }
+.dev-titlebar { background: #1a1d27; padding: 12px 16px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #2a2d3a; }
+.dot { width: 12px; height: 12px; border-radius: 50%; }
+.dot-r { background: #ff5f57; } .dot-y { background: #febc2e; } .dot-g { background: #28c840; }
+.dev-title { font-family: var(--font-mono); font-size: 12px; color: #6b7280; margin-left: 6px; }
+.dev-badge { margin-left: auto; font-family: var(--font-mono); font-size: 11px; padding: 2px 8px; border-radius: 4px; background: #7F77DD22; color: #AFA9EC; border: 0.5px solid #7F77DD44; }
+.tab-bar { display: flex; background: #1a1d27; border-bottom: 1px solid #2a2d3a; }
+.tab { font-family: var(--font-mono); font-size: 12px; padding: 10px 20px; cursor: pointer; color: #6b7280; border-bottom: 2px solid transparent; transition: all 0.15s; display: flex; align-items: center; gap: 6px; }
+.tab.active { color: #AFA9EC; border-bottom-color: #7F77DD; background: #0f1117; }
+.tab:hover:not(.active) { color: #9ca3af; background: #ffffff08; }
+.dev-body { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+.line-label { font-family: var(--font-mono); font-size: 11px; color: #4b5563; margin-bottom: 5px; display: flex; align-items: center; gap: 6px; }
+.line-label span { color: #7F77DD; }
+.line-label .comment { color: #4b5563; }
+.dev-textarea { width: 100%; box-sizing: border-box; background: #1a1d27; border: 1px solid #2a2d3a; border-radius: 8px; color: #e2e8f0; font-family: var(--font-mono); font-size: 12px; padding: 12px 14px; resize: vertical; outline: none; transition: border-color 0.15s; }
+.dev-textarea:focus { border-color: #7F77DD; }
+.dev-textarea::placeholder { color: #374151; }
+.dev-textarea.output { color: #9FE1CB; background: #0a0f0c; border-color: #1D9E7544; }
+.btn-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.btn-primary { font-family: var(--font-mono); font-size: 12px; padding: 8px 16px; border-radius: 6px; border: none; cursor: pointer; background: #7F77DD; color: #fff; transition: all 0.15s; display: flex; align-items: center; gap: 6px; }
+.btn-primary:hover { background: #534AB7; }
+.btn-ghost { font-family: var(--font-mono); font-size: 12px; padding: 8px 14px; border-radius: 6px; border: 1px solid #2a2d3a; cursor: pointer; background: transparent; color: #6b7280; transition: all 0.15s; display: flex; align-items: center; gap: 6px; }
+.btn-ghost:hover { color: #9ca3af; border-color: #4b5563; background: #ffffff08; }
+.btn-copy { font-family: var(--font-mono); font-size: 12px; padding: 8px 14px; border-radius: 6px; border: 1px solid #1D9E7544; cursor: pointer; background: transparent; color: #5DCAA5; transition: all 0.15s; display: flex; align-items: center; gap: 6px; }
+.btn-copy:hover { background: #1D9E7522; }
+.stats-pill { font-family: var(--font-mono); font-size: 11px; padding: 4px 10px; border-radius: 20px; background: #1a1d27; color: #6b7280; border: 1px solid #2a2d3a; margin-left: auto; }
+.stats-pill.good { color: #5DCAA5; border-color: #1D9E7544; background: #0a0f0c; }
+.err-box { background: #1a0a0a; border: 1px solid #A32D2D55; border-radius: 8px; padding: 10px 14px; font-family: var(--font-mono); font-size: 12px; color: #F09595; display: flex; align-items: center; gap: 8px; }
+.copied-flash { font-family: var(--font-mono); font-size: 11px; color: #5DCAA5; display: none; }
+.gutter { height: 1px; background: #2a2d3a; margin: 0 -20px; }
+</style>
+
+<h2 class="sr-only">SQL query gzip compressor and decompressor</h2>
+
+<div class="dev-shell">
+  <div class="dev-titlebar">
+    <div class="dot dot-r"></div>
+    <div class="dot dot-y"></div>
+    <div class="dot dot-g"></div>
+    <span class="dev-title">sql-gzip-tool.js</span>
+    <span class="dev-badge">v1.0.0</span>
+  </div>
+
+  <div class="tab-bar">
+    <div class="tab active" id="tab-compress" onclick="switchTab('compress')">
+      <i class="ti ti-file-zip" style="font-size:14px" aria-hidden="true"></i> compress
+    </div>
+    <div class="tab" id="tab-decompress" onclick="switchTab('decompress')">
+      <i class="ti ti-file-search" style="font-size:14px" aria-hidden="true"></i> decompress
+    </div>
+  </div>
+
+  <div class="dev-body" id="panel-compress">
+    <div>
+      <div class="line-label"><span>const</span> sqlQuery <span>=</span> <span class="comment">// paste your SQL below</span></div>
+      <textarea class="dev-textarea" id="sql-input" rows="7" placeholder="SELECT * FROM users WHERE active = 1 ..."></textarea>
+    </div>
+    <div class="btn-row">
+      <button class="btn-primary" onclick="compressSQL()">
+        <i class="ti ti-bolt" style="font-size:14px" aria-hidden="true"></i> run compress()
+      </button>
+      <button class="btn-ghost" onclick="clearCompress()">
+        <i class="ti ti-rotate" style="font-size:14px" aria-hidden="true"></i> reset
+      </button>
+      <span class="stats-pill" id="stats-pill"></span>
+    </div>
+    <div id="compress-out-wrap" style="display:none">
+      <div class="gutter" style="margin-bottom:16px"></div>
+      <div class="line-label"><span>return</span> base64_gzip_string <span class="comment">// output</span></div>
+      <textarea class="dev-textarea output" id="compress-result" rows="5" readonly></textarea>
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn-copy" onclick="copyResult('compress-result','cc')">
+          <i class="ti ti-copy" style="font-size:14px" aria-hidden="true"></i> copy output
+        </button>
+        <span class="copied-flash" id="cc">// copied!</span>
+      </div>
+    </div>
+    <div id="err-compress" class="err-box" style="display:none">
+      <i class="ti ti-alert-triangle" style="font-size:16px" aria-hidden="true"></i>
+      <span id="err-compress-msg"></span>
+    </div>
+  </div>
+
+  <div class="dev-body" id="panel-decompress" style="display:none">
+    <div>
+      <div class="line-label"><span>const</span> b64GzipString <span>=</span> <span class="comment">// paste base64 gzip below</span></div>
+      <textarea class="dev-textarea" id="b64-input" rows="5" placeholder="H4sIAAAAAAAAA..."></textarea>
+    </div>
+    <div class="btn-row">
+      <button class="btn-primary" onclick="decompressB64()">
+        <i class="ti ti-bolt" style="font-size:14px" aria-hidden="true"></i> run decompress()
+      </button>
+      <button class="btn-ghost" onclick="clearDecompress()">
+        <i class="ti ti-rotate" style="font-size:14px" aria-hidden="true"></i> reset
+      </button>
+    </div>
+    <div id="decompress-out-wrap" style="display:none">
+      <div class="gutter" style="margin-bottom:16px"></div>
+      <div class="line-label"><span>return</span> sqlString <span class="comment">// output</span></div>
+      <textarea class="dev-textarea output" id="decompress-result" rows="7" readonly></textarea>
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn-copy" onclick="copyResult('decompress-result','cd')">
+          <i class="ti ti-copy" style="font-size:14px" aria-hidden="true"></i> copy output
+        </button>
+        <span class="copied-flash" id="cd">// copied!</span>
+      </div>
+    </div>
+    <div id="err-decompress" class="err-box" style="display:none">
+      <i class="ti ti-alert-triangle" style="font-size:16px" aria-hidden="true"></i>
+      <span id="err-decompress-msg"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+function switchTab(tab) {
+  const isC = tab === 'compress';
+  document.getElementById('panel-compress').style.display = isC ? 'flex' : 'none';
+  document.getElementById('panel-decompress').style.display = isC ? 'none' : 'flex';
+  document.getElementById('tab-compress').className = 'tab' + (isC ? ' active' : '');
+  document.getElementById('tab-decompress').className = 'tab' + (!isC ? ' active' : '');
+}
+function showErr(id, msg) {
+  document.getElementById(id).style.display = 'flex';
+  document.getElementById(id + '-msg').textContent = msg;
+}
+function hideErr(id) { document.getElementById(id).style.display = 'none'; }
+
+function compressSQL() {
+  hideErr('err-compress');
+  const sql = document.getElementById('sql-input').value.trim();
+  if (!sql) { showErr('err-compress', 'TypeError: sqlQuery is undefined or empty'); return; }
+  try {
+    const encoded = new TextEncoder().encode(sql);
+    const compressed = pako.gzip(encoded);
+    const b64 = btoa(String.fromCharCode(...compressed));
+    document.getElementById('compress-result').value = b64.match(/.{1,76}/g).join('\n');
+    document.getElementById('compress-out-wrap').style.display = 'block';
+    const ratio = Math.round((1 - compressed.length / encoded.length) * 100);
+    const pill = document.getElementById('stats-pill');
+    pill.textContent = encoded.length + 'B → ' + compressed.length + 'B  (' + ratio + '% smaller)';
+    pill.className = 'stats-pill good';
+  } catch(e) { showErr('err-compress', 'CompressionError: ' + e.message); }
+}
+function decompressB64() {
+  hideErr('err-decompress');
+  const b64 = document.getElementById('b64-input').value.trim().replace(/\s+/g, '');
+  if (!b64) { showErr('err-decompress', 'TypeError: b64GzipString is undefined or empty'); return; }
+  try {
+    const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    document.getElementById('decompress-result').value = new TextDecoder().decode(pako.ungzip(bytes));
+    document.getElementById('decompress-out-wrap').style.display = 'block';
+  } catch(e) { showErr('err-decompress', 'DecompressionError: invalid base64 gzip input'); }
+}
+function clearCompress() {
+  document.getElementById('sql-input').value = '';
+  document.getElementById('compress-out-wrap').style.display = 'none';
+  document.getElementById('stats-pill').textContent = '';
+  document.getElementById('stats-pill').className = 'stats-pill';
+  hideErr('err-compress');
+}
+function clearDecompress() {
+  document.getElementById('b64-input').value = '';
+  document.getElementById('decompress-out-wrap').style.display = 'none';
+  hideErr('err-decompress');
+}
+function copyResult(id, flashId) {
+  navigator.clipboard.writeText(document.getElementById(id).value).then(() => {
+    const el = document.getElementById(flashId);
+    el.style.display = 'inline';
+    setTimeout(() => el.style.display = 'none', 2000);
+  });
+}
+</script>
